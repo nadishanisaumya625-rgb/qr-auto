@@ -97,11 +97,14 @@
     }
 
     function message(type, title, msg, show = true) {
-      box.className = type;
-      box.textContent = title + "\n" + msg;
-      box.style.display = "block";
-      next.style.display = show ? "block" : "none";
-    }
+  box.className = type;
+  box.textContent = title + "\n" + msg;
+  box.style.display = "block";
+  next.style.display = show ? "block" : "none";
+  try {
+    box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  } catch (e) {}
+}
 
     function clearMessage() {
       box.style.display = "none";
@@ -246,42 +249,52 @@
       }
     }
 
-    async function decodeCanvas(w, h) {
-      if (detector) {
-        try {
-          const found = await detector.detect(canvas);
-          if (found && found.length && found[0].rawValue) return found[0].rawValue;
-        } catch (e) {}
-      }
-      if (typeof jsQR !== "undefined") {
-        const img = ctx.getImageData(0, 0, w, h);
-        const code = jsQR(img.data, w, h, { inversionAttempts: "attemptBoth" });
-        if (code && code.data) return code.data;
-      }
-      return null;
-    }
+    async function decodeCanvas(w, h, tryInvert = true) {
+  if (detector) {
+    try {
+      const found = await detector.detect(canvas);
+      if (found && found.length && found[0].rawValue) return found[0].rawValue;
+    } catch (e) {}
+  }
+  if (typeof jsQR !== "undefined") {
+    const img = ctx.getImageData(0, 0, w, h);
+    const code = jsQR(img.data, w, h, {
+      inversionAttempts: tryInvert ? "attemptBoth" : "dontInvert"
+    });
+    if (code && code.data) return code.data;
+  }
+  return null;
+}
 
-    async function scanTick() {
-      if (state !== "RUNNING" || busy || decodingPhoto) return;
-      try {
-        if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
-          const scale = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight));
-          const cw = Math.round(video.videoWidth * scale);
-          const ch = Math.round(video.videoHeight * scale);
-          if (canvas.width !== cw || canvas.height !== ch) {
-            canvas.width = cw;
-            canvas.height = ch;
-          }
-          ctx.drawImage(video, 0, 0, cw, ch);
-          const decoded = await decodeCanvas(cw, ch);
-          if (decoded) {
-            await scanSuccess(decoded);
-            return;
-          }
-        }
-      } catch (e) {}
-      scheduleScan();
+  async function scanTick() {
+  if (state !== "RUNNING" || busy || decodingPhoto) return;
+  try {
+    if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+      const vw = video.videoWidth;
+      const vh = video.videoHeight;
+
+      // Crop the center 75% square (matches the white guide box)
+      const side = Math.floor(Math.min(vw, vh) * 0.75);
+      const sx = Math.floor((vw - side) / 2);
+      const sy = Math.floor((vh - side) / 2);
+      const outSize = Math.min(800, side);
+
+      if (canvas.width !== outSize || canvas.height !== outSize) {
+        canvas.width = outSize;
+        canvas.height = outSize;
+      }
+
+      ctx.drawImage(video, sx, sy, side, side, 0, 0, outSize, outSize);
+      const decoded = await decodeCanvas(outSize, outSize, false);
+
+      if (decoded) {
+        await scanSuccess(decoded);
+        return;
+      }
     }
+  } catch (e) {}
+  scheduleScan();
+}
 
     async function scanSuccess(decoded) {
       if (busy || !mode) return;
