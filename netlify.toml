@@ -1,0 +1,6 @@
+# The site lives in the ADESTE_FIDELES_Final_System/ subfolder: a static
+# index.html plus one Netlify Function. There is no build step.
+[build]
+  base = "ADESTE_FIDELES_Final_System"
+  publish = "."
+  functions = "netlify/functions"
