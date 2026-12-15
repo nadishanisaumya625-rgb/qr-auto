@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width,initial-scale=1">
   <meta name="theme-color" content="#142238">
   <title>ADESTE FIDELES Gift Scanner</title>
-  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
   <style>
     * { box-sizing: border-box; }
     body { margin: 0; padding: 22px 14px; background: #f2f5f9; color: #172033; font-family: system-ui, -apple-system, Arial, sans-serif; }
@@ -75,7 +75,7 @@
 
   <script>
     let mode = null;
-    let state = "STOPPED"; // STOPPED | STARTING | RUNNING | PAUSED
+    let state = "STOPPED";
     let busy = false;
     let decodingPhoto = false;
     let stream = null;
@@ -279,9 +279,7 @@
             return;
           }
         }
-      } catch (e) {
-        // Ignore single-frame decode hiccups and keep scanning
-      }
+      } catch (e) {}
       scheduleScan();
     }
 
