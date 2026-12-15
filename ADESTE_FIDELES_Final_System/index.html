@@ -22,9 +22,9 @@ button{padding:13px 10px;border:0;border-radius:10px;font-weight:700;font-size:1
 <p id="hint" class="sub">Enter staff PIN, then select a mode.</p>
 <div id="reader"></div>
 <div class="controls"><button id="openCam" class="primary" onclick="openCamera()">Open Camera</button><button id="closeCam" class="secondary" onclick="closeCamera()">Close Camera</button></div>
-<label for="manual">Manual code — last 4 digits</label><div class="controls"><input id="manual" maxlength="4" inputmode="numeric" placeholder="Example: 0375"><button class="primary" onclick="manualSubmit()">Submit</button></div>
+<label for="manual">Manual code — last 4 digits</label><div class="controls"><input id="manual" maxlength="4" inputmode="numeric" placeholder="Example: 7301"><button class="primary" onclick="manualSubmit()">Submit</button></div>
 <div id="result" role="status" aria-live="polite"></div><button id="nextBtn" onclick="resumeScanner()">Scan Next QR</button>
-<p class="note">Verify each participant's identity in person at registration and again before handing over a gift.</p>
+<p class="note">Verify each participant's identity in person at registration and again before handing over a gift. Last-four-digit codes can still collide; QR/code alone is not proof of identity.</p>
 </main>
 <script>
 let mode=null,qr=null,state="STOPPED",busy=false;
@@ -34,7 +34,7 @@ function clearMessage(){box.style.display="none";next.style.display="none";}
 function pin(){return document.getElementById("pin").value.trim();}
 function selectMode(m){if(busy)return;if(!pin()){message("warning","Staff PIN Required","Enter the staff PIN first.",false);return;}mode=m;document.getElementById("reg").classList.toggle("active",m==="REGISTER");document.getElementById("claim").classList.toggle("active",m==="CLAIM");document.getElementById("hint").textContent=m==="REGISTER"?"Verify the person, then scan their QR to register their donated gift.":"Verify the person, then scan to allocate one random gift.";clearMessage();openCamera();}
 function buttons(){document.getElementById("openCam").style.display=state==="STOPPED"?"block":"none";document.getElementById("closeCam").style.display=(state==="RUNNING"||state==="PAUSED")?"block":"none";}
-function boxSize(w,h){const s=Math.max(180,Math.floor(Math.min(w,h)*0.7));return{width:s,height:s};}
+function boxSize(w,h){const s=Math.max(50,Math.min(260,Math.floor(Math.min(w,h)*0.7)));return{width:s,height:s};}
 
 async function enableContinuousFocus(){
   try{
@@ -51,7 +51,7 @@ async function openCamera(){
   try{
     if(!qr)qr=new Html5Qrcode("reader");
     await qr.start(
-      {facingMode:{ideal:"environment"}},
+      {facingMode:"environment"},
       {fps:15,qrbox:boxSize,disableFlip:false},
       scanSuccess
     );
@@ -93,7 +93,7 @@ async function send(raw,source,clear){
     message("error","Connection Error",e.message||String(e),true);
   }finally{busy=false;}
 }
-function manualSubmit(){if(busy)return;if(!mode){message("warning","Choose a Mode","Select a mode first.",false);return;}let v=document.getElementById("manual").value.trim();if(!/^\d{4}$/.test(v)){message("warning","Invalid Code","Enter exactly four digits, including leading zeroes (e.g. 0375).",true);return;}pause();message("warning","Checking Code...","Please wait.",false);send(v,"MANUAL",true);}
+function manualSubmit(){if(busy)return;if(!mode){message("warning","Choose a Mode","Select a mode first.",false);return;}let v=document.getElementById("manual").value.trim();if(!/^\d{4}$/.test(v)){message("warning","Invalid Code","Enter exactly four digits, including leading zeroes (e.g. 7301 or 0075).",true);return;}pause();message("warning","Checking Code...","Please wait.",false);send(v,"MANUAL",true);}
 async function resumeScanner(){clearMessage();if(state==="PAUSED"&&qr){try{qr.resume();state="RUNNING";buttons();return;}catch(e){}}if(state==="STOPPED")await openCamera();}
 document.getElementById("manual").addEventListener("keydown",e=>{if(e.key==="Enter")manualSubmit();});
 </script></body></html>
