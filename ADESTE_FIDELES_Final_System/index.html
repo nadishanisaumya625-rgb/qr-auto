@@ -1,99 +1,423 @@
 <!doctype html>
-<html lang="en"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#142238"><title>ADESTE FIDELES Gift Scanner</title>
-<script src="https://unpkg.com/html5-qrcode@2.3.8/html5-qrcode.min.js"></script>
-<style>
-*{box-sizing:border-box}body{margin:0;padding:22px 14px;background:#f2f5f9;color:#172033;font-family:system-ui,Arial}
-main{max-width:520px;margin:auto;background:white;border-radius:18px;padding:22px;box-shadow:0 8px 30px #14223814}
-h1{text-align:center;font-size:23px;margin:0}.sub{text-align:center;color:#667085;font-size:13px}
-label{display:block;font-weight:650;font-size:13px;margin:14px 0 6px}input{width:100%;padding:13px;border:1px solid #cbd3df;border-radius:10px;font-size:16px}
-.modes,.controls{display:flex;gap:10px;margin-top:12px}.modes button,.controls button{flex:1}
-button{padding:13px 10px;border:0;border-radius:10px;font-weight:700;font-size:14px;cursor:pointer}
-.mode{background:#e8edf5;color:#27364d}.mode.active,.primary{background:#176b43;color:white}.secondary{background:#e9edf3;color:#27364d}
-#reader{width:100%;margin-top:14px;overflow:hidden;border-radius:12px}#closeCam{display:none}
-#result{display:none;margin-top:15px;padding:14px;border-radius:10px;white-space:pre-line;line-height:1.5}
-#result.success{display:block;background:#e6f5ec;color:#155b32}#result.warning{display:block;background:#fff5d9;color:#795600}#result.error{display:block;background:#fde9e8;color:#8b2520}
-#nextBtn{display:none;width:100%;margin-top:12px;background:#172b45;color:white}.note{font-size:12px;color:#667085;line-height:1.5;margin-top:16px}
-</style></head><body><main>
-<h1>ADESTE FIDELES</h1><p class="sub">QR Gift Registration & Random Allocation</p>
-<label for="pin">Staff PIN</label><input id="pin" type="password" inputmode="numeric" placeholder="Enter staff PIN" autocomplete="off">
-<div class="modes"><button id="reg" class="mode" onclick="selectMode('REGISTER')">1. Register Gift</button><button id="claim" class="mode" onclick="selectMode('CLAIM')">2. Give Random Gift</button></div>
-<p id="hint" class="sub">Enter staff PIN, then select a mode.</p>
-<div id="reader"></div>
-<div class="controls"><button id="openCam" class="primary" onclick="openCamera()">Open Camera</button><button id="closeCam" class="secondary" onclick="closeCamera()">Close Camera</button></div>
-<label for="manual">Manual code — last 4 digits</label><div class="controls"><input id="manual" maxlength="4" inputmode="numeric" placeholder="Example: 7301"><button class="primary" onclick="manualSubmit()">Submit</button></div>
-<div id="result" role="status" aria-live="polite"></div><button id="nextBtn" onclick="resumeScanner()">Scan Next QR</button>
-<p class="note">Verify each participant's identity in person at registration and again before handing over a gift. Last-four-digit codes can still collide; QR/code alone is not proof of identity.</p>
-</main>
-<script>
-let mode=null,qr=null,state="STOPPED",busy=false;
-const box=document.getElementById("result"),next=document.getElementById("nextBtn");
-function message(type,title,msg,show=true){box.className=type;box.textContent=title+"\n"+msg;box.style.display="block";next.style.display=show?"block":"none";}
-function clearMessage(){box.style.display="none";next.style.display="none";}
-function pin(){return document.getElementById("pin").value.trim();}
-function selectMode(m){if(busy)return;if(!pin()){message("warning","Staff PIN Required","Enter the staff PIN first.",false);return;}mode=m;document.getElementById("reg").classList.toggle("active",m==="REGISTER");document.getElementById("claim").classList.toggle("active",m==="CLAIM");document.getElementById("hint").textContent=m==="REGISTER"?"Verify the person, then scan their QR to register their donated gift.":"Verify the person, then scan to allocate one random gift.";clearMessage();openCamera();}
-function buttons(){document.getElementById("openCam").style.display=state==="STOPPED"?"block":"none";document.getElementById("closeCam").style.display=(state==="RUNNING"||state==="PAUSED")?"block":"none";}
-function boxSize(w,h){const s=Math.max(50,Math.min(260,Math.floor(Math.min(w,h)*0.7)));return{width:s,height:s};}
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="theme-color" content="#142238">
+  <title>ADESTE FIDELES Gift Scanner</title>
+  <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 22px 14px; background: #f2f5f9; color: #172033; font-family: system-ui, -apple-system, Arial, sans-serif; }
+    main { max-width: 520px; margin: auto; background: #fff; border-radius: 18px; padding: 22px; box-shadow: 0 8px 30px #14223814; }
+    h1 { text-align: center; font-size: 23px; margin: 0; }
+    .sub { text-align: center; color: #667085; font-size: 13px; }
+    label { display: block; font-weight: 650; font-size: 13px; margin: 14px 0 6px; }
+    input { width: 100%; padding: 13px; border: 1px solid #cbd3df; border-radius: 10px; font-size: 16px; }
+    .modes, .controls { display: flex; gap: 10px; margin-top: 12px; }
+    .modes button, .controls button { flex: 1; }
+    button { padding: 13px 10px; border: 0; border-radius: 10px; font-weight: 700; font-size: 14px; cursor: pointer; }
+    .mode { background: #e8edf5; color: #27364d; }
+    .mode.active, .primary { background: #176b43; color: #fff; }
+    .secondary { background: #e9edf3; color: #27364d; }
+    #camWrap { position: relative; display: none; width: 100%; margin-top: 14px; border-radius: 12px; overflow: hidden; background: #000; }
+    #video { display: block; width: 100%; max-height: 360px; object-fit: cover; }
+    .guide { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; pointer-events: none; }
+    .guide::before { content: ""; width: 64%; aspect-ratio: 1 / 1; max-width: 240px; border: 3px solid rgba(255, 255, 255, 0.85); border-radius: 14px; box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.22); }
+    #scanBadge { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); background: rgba(20, 34, 56, 0.85); color: #fff; font-size: 12px; padding: 5px 12px; border-radius: 999px; white-space: nowrap; pointer-events: none; }
+    #closeCam { display: none; }
+    #result { display: none; margin-top: 15px; padding: 14px; border-radius: 10px; white-space: pre-line; line-height: 1.5; }
+    #result.success { display: block; background: #e6f5ec; color: #155b32; }
+    #result.warning { display: block; background: #fff5d9; color: #795600; }
+    #result.error { display: block; background: #fde9e8; color: #8b2520; }
+    #nextBtn { display: none; width: 100%; margin-top: 12px; background: #172b45; color: #fff; }
+    .note { font-size: 12px; color: #667085; line-height: 1.5; margin-top: 16px; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>ADESTE FIDELES</h1>
+    <p class="sub">QR Gift Registration &amp; Random Allocation</p>
 
-async function enableContinuousFocus(){
-  try{
-    if(!qr)return;
-    await qr.applyVideoConstraints({advanced:[{focusMode:"continuous"}]});
-  }catch(e){}
-}
+    <label for="pin">Staff PIN</label>
+    <input id="pin" type="password" inputmode="numeric" placeholder="Enter staff PIN" autocomplete="off">
 
-async function openCamera(){
-  if(!mode){message("warning","Choose a Mode","Select Register or Give Random Gift first.",false);return;}
-  if(state==="RUNNING"||state==="STARTING")return;
-  if(state==="PAUSED"&&qr){qr.resume();state="RUNNING";buttons();clearMessage();return;}
-  state="STARTING";buttons();
-  try{
-    if(!qr)qr=new Html5Qrcode("reader");
-    await qr.start(
-      {facingMode:"environment"},
-      {fps:15,qrbox:boxSize,disableFlip:false},
-      scanSuccess
-    );
-    state="RUNNING";buttons();
-    await enableContinuousFocus();
-  }catch(e){
-    state="STOPPED";buttons();
-    message("error","Camera Could Not Start",e.message||String(e),false);
-  }
-}
+    <div class="modes">
+      <button id="reg" type="button" class="mode" onclick="selectMode('REGISTER')">1. Register Gift</button>
+      <button id="claim" type="button" class="mode" onclick="selectMode('CLAIM')">2. Give Random Gift</button>
+    </div>
+    <p id="hint" class="sub">Enter staff PIN, then select a mode.</p>
 
-async function closeCamera(){if(!qr||state==="STOPPED"||state==="STARTING")return;try{await qr.stop();}catch(e){}state="STOPPED";buttons();}
-function pause(){if(qr&&state==="RUNNING"){try{qr.pause(true);}catch(e){}state="PAUSED";buttons();}}
-async function scanSuccess(decoded){if(busy||!mode)return;pause();message("warning","Checking QR...","Please wait.",false);await send(decoded,"QR",false);}
-async function send(raw,source,clear){
-  if(busy)return;
-  if(!pin()){message("warning","Staff PIN Required","Enter the staff PIN.",true);return;}
-  busy=true;
-  try{
-    const r=await fetch("/.netlify/functions/api",{
-      method:"POST",
-      headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({rawInput:raw,mode,source,staffPin:pin()})
+    <div id="camWrap">
+      <video id="video" playsinline autoplay muted></video>
+      <div class="guide"></div>
+      <div id="scanBadge">Scanning — hold QR 15–25 cm away</div>
+    </div>
+
+    <div class="controls">
+      <button id="openCam" type="button" class="primary" onclick="openCamera()">Open Camera</button>
+      <button id="closeCam" type="button" class="secondary" onclick="closeCamera()">Close Camera</button>
+      <button id="photoBtn" type="button" class="secondary" onclick="openPhotoScan()">Scan Photo</button>
+    </div>
+    <input id="photoInput" type="file" accept="image/*" capture="environment" style="display:none">
+
+    <label for="manual">Manual code — last 4 digits</label>
+    <div class="controls">
+      <input id="manual" maxlength="4" inputmode="numeric" placeholder="Example: 7301">
+      <button type="button" class="primary" onclick="manualSubmit()">Submit</button>
+    </div>
+
+    <div id="result" role="status" aria-live="polite"></div>
+    <button id="nextBtn" type="button" onclick="resumeScanner()">Scan Next QR</button>
+
+    <p class="note">Verify each participant's identity in person at registration and again before handing over a gift. Last-four-digit codes can still collide; QR/code alone is not proof of identity.</p>
+  </main>
+
+  <script>
+    let mode = null;
+    let state = "STOPPED"; // STOPPED | STARTING | RUNNING | PAUSED
+    let busy = false;
+    let decodingPhoto = false;
+    let stream = null;
+    let scanTimer = null;
+    let detector = null;
+    let camSession = 0;
+
+    const box = document.getElementById("result");
+    const next = document.getElementById("nextBtn");
+    const video = document.getElementById("video");
+    const camWrap = document.getElementById("camWrap");
+    const badge = document.getElementById("scanBadge");
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+
+    if ("BarcodeDetector" in window) {
+      try { detector = new BarcodeDetector({ formats: ["qr_code"] }); }
+      catch (e) { detector = null; }
+    }
+
+    function message(type, title, msg, show = true) {
+      box.className = type;
+      box.textContent = title + "\n" + msg;
+      box.style.display = "block";
+      next.style.display = show ? "block" : "none";
+    }
+
+    function clearMessage() {
+      box.style.display = "none";
+      next.style.display = "none";
+    }
+
+    function pin() {
+      return document.getElementById("pin").value.trim();
+    }
+
+    function hasLiveStream() {
+      return Boolean(stream && stream.getVideoTracks().some(t => t.readyState === "live"));
+    }
+
+    function buttons() {
+      document.getElementById("openCam").style.display = state === "STOPPED" ? "block" : "none";
+      document.getElementById("closeCam").style.display = (state === "RUNNING" || state === "PAUSED") ? "block" : "none";
+    }
+
+    function stopLoop() {
+      if (scanTimer) {
+        clearTimeout(scanTimer);
+        scanTimer = null;
+      }
+    }
+
+    function selectMode(m) {
+      if (busy || decodingPhoto) return;
+      if (!pin()) {
+        message("warning", "Staff PIN Required", "Enter the staff PIN first.", false);
+        return;
+      }
+      mode = m;
+      document.getElementById("reg").classList.toggle("active", m === "REGISTER");
+      document.getElementById("claim").classList.toggle("active", m === "CLAIM");
+      document.getElementById("hint").textContent =
+        m === "REGISTER"
+          ? "Verify the person, then scan their QR to register their donated gift."
+          : "Verify the person, then scan to allocate one random gift.";
+      clearMessage();
+      openCamera();
+    }
+
+    async function getRearStream() {
+      const attempts = [
+        { video: { facingMode: { ideal: "environment" }, width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false },
+        { video: { facingMode: "environment" }, audio: false },
+        { video: true, audio: false }
+      ];
+      let lastErr;
+      for (const constraints of attempts) {
+        try { return await navigator.mediaDevices.getUserMedia(constraints); }
+        catch (e) { lastErr = e; }
+      }
+      throw lastErr || new Error("Camera permission denied or unavailable.");
+    }
+
+    async function openCamera() {
+      if (!mode) {
+        message("warning", "Choose a Mode", "Select Register or Give Random Gift first.", false);
+        return;
+      }
+      if (state === "RUNNING" || state === "STARTING") return;
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        message("error", "Camera Unavailable", "This browser does not support live camera access. Use Scan Photo or manual 4-digit entry.", false);
+        return;
+      }
+      if (typeof jsQR === "undefined" && !detector) {
+        message("error", "Scanner Library Failed to Load", "Check your internet connection and reload the page.", false);
+        return;
+      }
+
+      if (state === "PAUSED") {
+        if (hasLiveStream()) {
+          clearMessage();
+          try { await video.play(); } catch (e) {}
+          state = "RUNNING";
+          badge.textContent = "Scanning — hold QR 15–25 cm away";
+          buttons();
+          scheduleScan();
+          return;
+        }
+        closeCamera();
+      }
+
+      const mySession = ++camSession;
+      state = "STARTING";
+      buttons();
+
+      try {
+        const newStream = await getRearStream();
+        if (mySession !== camSession) {
+          newStream.getTracks().forEach(t => t.stop());
+          return;
+        }
+        stream = newStream;
+        video.srcObject = stream;
+        video.playsInline = true;
+        video.setAttribute("playsinline", "true");
+        video.muted = true;
+        await video.play();
+        camWrap.style.display = "block";
+        state = "RUNNING";
+        badge.textContent = "Scanning — hold QR 15–25 cm away";
+        buttons();
+        scheduleScan();
+      } catch (e) {
+        if (mySession !== camSession) return;
+        state = "STOPPED";
+        buttons();
+        message("error", "Camera Could Not Start", (e.message || String(e)) + "\nOpen in Safari/Chrome and allow camera access, or use Scan Photo.", false);
+      }
+    }
+
+    function closeCamera() {
+      camSession++;
+      stopLoop();
+      if (stream) {
+        stream.getTracks().forEach(t => t.stop());
+        stream = null;
+      }
+      video.srcObject = null;
+      camWrap.style.display = "none";
+      state = "STOPPED";
+      buttons();
+    }
+
+    function pause() {
+      stopLoop();
+      if (state === "RUNNING") {
+        try { video.pause(); } catch (e) {}
+        state = "PAUSED";
+        badge.textContent = "Paused — tap Scan Next QR";
+        buttons();
+      }
+    }
+
+    function scheduleScan() {
+      stopLoop();
+      if (state === "RUNNING") {
+        scanTimer = setTimeout(scanTick, 150);
+      }
+    }
+
+    async function decodeCanvas(w, h) {
+      if (detector) {
+        try {
+          const found = await detector.detect(canvas);
+          if (found && found.length && found[0].rawValue) return found[0].rawValue;
+        } catch (e) {}
+      }
+      if (typeof jsQR !== "undefined") {
+        const img = ctx.getImageData(0, 0, w, h);
+        const code = jsQR(img.data, w, h, { inversionAttempts: "attemptBoth" });
+        if (code && code.data) return code.data;
+      }
+      return null;
+    }
+
+    async function scanTick() {
+      if (state !== "RUNNING" || busy || decodingPhoto) return;
+      try {
+        if (video.readyState >= 2 && video.videoWidth > 0 && video.videoHeight > 0) {
+          const scale = Math.min(1, 960 / Math.max(video.videoWidth, video.videoHeight));
+          const cw = Math.round(video.videoWidth * scale);
+          const ch = Math.round(video.videoHeight * scale);
+          if (canvas.width !== cw || canvas.height !== ch) {
+            canvas.width = cw;
+            canvas.height = ch;
+          }
+          ctx.drawImage(video, 0, 0, cw, ch);
+          const decoded = await decodeCanvas(cw, ch);
+          if (decoded) {
+            await scanSuccess(decoded);
+            return;
+          }
+        }
+      } catch (e) {
+        // Ignore single-frame decode hiccups and keep scanning
+      }
+      scheduleScan();
+    }
+
+    async function scanSuccess(decoded) {
+      if (busy || !mode) return;
+      pause();
+      message("warning", "Checking QR...", "Read: " + decoded + "\nVerifying with Google Sheet...", false);
+      await send(decoded, "QR", false);
+    }
+
+    function openPhotoScan() {
+      if (busy || decodingPhoto) return;
+      if (!pin()) {
+        message("warning", "Staff PIN Required", "Enter the staff PIN first.", false);
+        return;
+      }
+      if (!mode) {
+        message("warning", "Choose a Mode", "Select Register or Give Random Gift first.", false);
+        return;
+      }
+      document.getElementById("photoInput").click();
+    }
+
+    document.getElementById("photoInput").addEventListener("change", e => {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = "";
+      if (!file || busy || decodingPhoto) return;
+
+      decodingPhoto = true;
+      if (hasLiveStream()) {
+        pause();
+      } else if (state !== "STOPPED") {
+        closeCamera();
+      }
+      message("warning", "Reading Photo...", "Scanning QR from photo...", false);
+
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = async () => {
+        let decoded = null;
+        try {
+          const scale = Math.min(1, 1400 / Math.max(img.width, img.height));
+          const cw = Math.round(img.width * scale);
+          const ch = Math.round(img.height * scale);
+          canvas.width = cw;
+          canvas.height = ch;
+          ctx.drawImage(img, 0, 0, cw, ch);
+          decoded = await decodeCanvas(cw, ch);
+        } finally {
+          URL.revokeObjectURL(url);
+          decodingPhoto = false;
+        }
+        if (decoded) {
+          await scanSuccess(decoded);
+        } else {
+          message("warning", "No QR Detected", "Hold the QR flat, avoid glare, move slightly farther back, and try again.", true);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(url);
+        decodingPhoto = false;
+        message("error", "Photo Error", "Could not read the selected image.", true);
+      };
+      img.src = url;
     });
-    const responseText=await r.text();
-    let d;
-    try{d=JSON.parse(responseText);}
-    catch(parseError){
-      const preview=responseText.replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,140);
-      throw new Error("The server returned a non-JSON response (HTTP "+r.status+"). The Netlify function may be missing or unavailable."+(preview?" Response: "+preview:""));
+
+    async function send(raw, source, clear) {
+      if (busy) return;
+      if (!pin()) {
+        message("warning", "Staff PIN Required", "Enter the staff PIN.", true);
+        return;
+      }
+      busy = true;
+      try {
+        const r = await fetch("/.netlify/functions/api", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ rawInput: raw, mode, source, staffPin: pin() })
+        });
+        const responseText = await r.text();
+        let d;
+        try {
+          d = JSON.parse(responseText);
+        } catch (parseError) {
+          const preview = responseText.replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").trim().slice(0, 140);
+          throw new Error("The server returned a non-JSON response (HTTP " + r.status + "). The Netlify function may be missing or unavailable." + (preview ? " Response: " + preview : ""));
+        }
+        if (!r.ok) {
+          message(d.type || "error", d.title || ("Error " + r.status), d.message || ("Request failed with HTTP " + r.status + "."), true);
+          return;
+        }
+        if (clear && d.ok) {
+          document.getElementById("manual").value = "";
+        }
+        message(d.type || (d.ok ? "success" : "error"), d.title || "Result", d.message || "", true);
+      } catch (e) {
+        message("error", "Connection Error", e.message || String(e), true);
+      } finally {
+        busy = false;
+      }
     }
-    if(!r.ok){
-      message(d.type||"error",d.title||("Error "+r.status),d.message||("Request failed with HTTP "+r.status+"."),true);
-      return;
+
+    function manualSubmit() {
+      if (busy || decodingPhoto) return;
+      if (!mode) {
+        message("warning", "Choose a Mode", "Select a mode first.", false);
+        return;
+      }
+      const v = document.getElementById("manual").value.trim();
+      if (!/^\d{4}$/.test(v)) {
+        message("warning", "Invalid Code", "Enter exactly four digits, including leading zeroes (e.g. 7301 or 0375).", true);
+        return;
+      }
+      pause();
+      message("warning", "Checking Code...", "Please wait.", false);
+      send(v, "MANUAL", true);
     }
-    if(clear&&d.ok)document.getElementById("manual").value="";
-    message(d.type||(d.ok?"success":"error"),d.title||"Result",d.message||"",true);
-  }catch(e){
-    message("error","Connection Error",e.message||String(e),true);
-  }finally{busy=false;}
-}
-function manualSubmit(){if(busy)return;if(!mode){message("warning","Choose a Mode","Select a mode first.",false);return;}let v=document.getElementById("manual").value.trim();if(!/^\d{4}$/.test(v)){message("warning","Invalid Code","Enter exactly four digits, including leading zeroes (e.g. 7301 or 0075).",true);return;}pause();message("warning","Checking Code...","Please wait.",false);send(v,"MANUAL",true);}
-async function resumeScanner(){clearMessage();if(state==="PAUSED"&&qr){try{qr.resume();state="RUNNING";buttons();return;}catch(e){}}if(state==="STOPPED")await openCamera();}
-document.getElementById("manual").addEventListener("keydown",e=>{if(e.key==="Enter")manualSubmit();});
-</script></body></html>
+
+    async function resumeScanner() {
+      clearMessage();
+      if (state === "PAUSED" && hasLiveStream()) {
+        try { await video.play(); } catch (e) {}
+        state = "RUNNING";
+        badge.textContent = "Scanning — hold QR 15–25 cm away";
+        buttons();
+        scheduleScan();
+        return;
+      }
+      if (state === "PAUSED") closeCamera();
+      if (state === "STOPPED") await openCamera();
+    }
+
+    document.getElementById("manual").addEventListener("keydown", e => {
+      if (e.key === "Enter") manualSubmit();
+    });
+    window.addEventListener("pagehide", closeCamera);
+  </script>
+</body>
+</html>
