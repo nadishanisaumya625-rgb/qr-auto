@@ -22,9 +22,9 @@ button{padding:13px 10px;border:0;border-radius:10px;font-weight:700;font-size:1
 <p id="hint" class="sub">Enter staff PIN, then select a mode.</p>
 <div id="reader"></div>
 <div class="controls"><button id="openCam" class="primary" onclick="openCamera()">Open Camera</button><button id="closeCam" class="secondary" onclick="closeCamera()">Close Camera</button></div>
-<label for="manual">Manual code — last 3 digits</label><div class="controls"><input id="manual" maxlength="3" inputmode="numeric" placeholder="Example: 007"><button class="primary" onclick="manualSubmit()">Submit</button></div>
+<label for="manual">Manual code — last 4 digits</label><div class="controls"><input id="manual" maxlength="4" inputmode="numeric" placeholder="Example: 0375"><button class="primary" onclick="manualSubmit()">Submit</button></div>
 <div id="result" role="status" aria-live="polite"></div><button id="nextBtn" onclick="resumeScanner()">Scan Next QR</button>
-<p class="note">Verify each participant's identity in person at registration and again before handing over a gift. Last-three-digit codes can collide and are not proof of identity.</p>
+<p class="note">Verify each participant's identity in person at registration and again before handing over a gift.</p>
 </main>
 <script>
 let mode=null,qr=null,state="STOPPED",busy=false;
@@ -34,8 +34,35 @@ function clearMessage(){box.style.display="none";next.style.display="none";}
 function pin(){return document.getElementById("pin").value.trim();}
 function selectMode(m){if(busy)return;if(!pin()){message("warning","Staff PIN Required","Enter the staff PIN first.",false);return;}mode=m;document.getElementById("reg").classList.toggle("active",m==="REGISTER");document.getElementById("claim").classList.toggle("active",m==="CLAIM");document.getElementById("hint").textContent=m==="REGISTER"?"Verify the person, then scan their QR to register their donated gift.":"Verify the person, then scan to allocate one random gift.";clearMessage();openCamera();}
 function buttons(){document.getElementById("openCam").style.display=state==="STOPPED"?"block":"none";document.getElementById("closeCam").style.display=(state==="RUNNING"||state==="PAUSED")?"block":"none";}
-function boxSize(w,h){let s=Math.max(180,Math.floor(Math.min(w,h)*.72));return{width:s,height:s};}
-async function openCamera(){if(!mode){message("warning","Choose a Mode","Select Register or Give Random Gift first.",false);return;}if(state==="RUNNING"||state==="STARTING")return;if(state==="PAUSED"&&qr){qr.resume();state="RUNNING";buttons();clearMessage();return;}state="STARTING";buttons();try{if(!qr)qr=new Html5Qrcode("reader");await qr.start({facingMode:"environment"},{fps:10,qrbox:boxSize},scanSuccess);state="RUNNING";buttons();}catch(e){state="STOPPED";buttons();message("error","Camera Could Not Start",e.message||String(e),false);}}
+function boxSize(w,h){const s=Math.max(180,Math.floor(Math.min(w,h)*0.7));return{width:s,height:s};}
+
+async function enableContinuousFocus(){
+  try{
+    if(!qr)return;
+    await qr.applyVideoConstraints({advanced:[{focusMode:"continuous"}]});
+  }catch(e){}
+}
+
+async function openCamera(){
+  if(!mode){message("warning","Choose a Mode","Select Register or Give Random Gift first.",false);return;}
+  if(state==="RUNNING"||state==="STARTING")return;
+  if(state==="PAUSED"&&qr){qr.resume();state="RUNNING";buttons();clearMessage();return;}
+  state="STARTING";buttons();
+  try{
+    if(!qr)qr=new Html5Qrcode("reader");
+    await qr.start(
+      {facingMode:{ideal:"environment"}},
+      {fps:15,qrbox:boxSize,disableFlip:false},
+      scanSuccess
+    );
+    state="RUNNING";buttons();
+    await enableContinuousFocus();
+  }catch(e){
+    state="STOPPED";buttons();
+    message("error","Camera Could Not Start",e.message||String(e),false);
+  }
+}
+
 async function closeCamera(){if(!qr||state==="STOPPED"||state==="STARTING")return;try{await qr.stop();}catch(e){}state="STOPPED";buttons();}
 function pause(){if(qr&&state==="RUNNING"){try{qr.pause(true);}catch(e){}state="PAUSED";buttons();}}
 async function scanSuccess(decoded){if(busy||!mode)return;pause();message("warning","Checking QR...","Please wait.",false);await send(decoded,"QR",false);}
@@ -56,14 +83,17 @@ async function send(raw,source,clear){
       const preview=responseText.replace(/<[^>]*>/g," ").replace(/\s+/g," ").trim().slice(0,140);
       throw new Error("The server returned a non-JSON response (HTTP "+r.status+"). The Netlify function may be missing or unavailable."+(preview?" Response: "+preview:""));
     }
-    if(!r.ok)throw new Error(d.message||d.title||("Request failed with HTTP "+r.status+"."));
+    if(!r.ok){
+      message(d.type||"error",d.title||("Error "+r.status),d.message||("Request failed with HTTP "+r.status+"."),true);
+      return;
+    }
     if(clear&&d.ok)document.getElementById("manual").value="";
     message(d.type||(d.ok?"success":"error"),d.title||"Result",d.message||"",true);
   }catch(e){
     message("error","Connection Error",e.message||String(e),true);
   }finally{busy=false;}
 }
-function manualSubmit(){if(!mode){message("warning","Choose a Mode","Select a mode first.",false);return;}let v=document.getElementById("manual").value.trim();if(!/^\d{3}$/.test(v)){message("warning","Invalid Code","Enter exactly three digits, including leading zeroes.",true);return;}pause();message("warning","Checking Code...","Please wait.",false);send(v,"MANUAL",true);}
+function manualSubmit(){if(busy)return;if(!mode){message("warning","Choose a Mode","Select a mode first.",false);return;}let v=document.getElementById("manual").value.trim();if(!/^\d{4}$/.test(v)){message("warning","Invalid Code","Enter exactly four digits, including leading zeroes (e.g. 0375).",true);return;}pause();message("warning","Checking Code...","Please wait.",false);send(v,"MANUAL",true);}
 async function resumeScanner(){clearMessage();if(state==="PAUSED"&&qr){try{qr.resume();state="RUNNING";buttons();return;}catch(e){}}if(state==="STOPPED")await openCamera();}
 document.getElementById("manual").addEventListener("keydown",e=>{if(e.key==="Enter")manualSubmit();});
 </script></body></html>
